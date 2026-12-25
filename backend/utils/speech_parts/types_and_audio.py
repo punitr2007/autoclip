@@ -12,6 +12,11 @@ from typing import Any, Dict, List, Optional, Tuple
 logger = logging.getLogger("backend.utils.speech_recognizer")
 
 SIMPLIFIED_ZH_INITIAL_PROMPT = "以下是普通话简体中文字幕。"
+DEFAULT_HI_INITIAL_PROMPT = "यह हिंदी संवाद और प्रवचन की स्पष्ट देवनागरी उपशीर्षक प्रतिलिपि है।"
+HINDI_DISCOURSE_INITIAL_PROMPT = (
+    "संतमत सत्संग प्रवचन, महर्षि मेहीं परमहंस, स्वामी संतसेवी, ध्यान, "
+    "सुरत शब्द योग, भक्ति, आत्मा, परमात्मा, कबीर, तुलसीदास, गुरु नानक।"
+)
 
 # Bound in-memory 16kHz mono 16-bit PCM fallback (~2.2 hours = 256 MB int16) so
 # multi-hour recordings cannot exhaust desktop RAM during PyAV->FFmpeg recovery.
@@ -66,6 +71,8 @@ class LanguageCode(str, Enum):
     ARABIC = "ar"
     # 波斯文
     PERSIAN = "fa"
+    # 印地文
+    HINDI = "hi"
     # 葡萄牙文
     PORTUGUESE = "pt"
     # 意大利文
@@ -86,6 +93,8 @@ class SpeechRecognitionConfig:
     enable_timestamps: bool = True  # 是否启用时间戳
     enable_punctuation: bool = True  # 是否启用标点符号
     enable_speaker_diarization: bool = False  # 是否启用说话人分离
+    enable_vad: bool = True  # 关闭 VAD 可避免 प्रवचन/सामान्य विराम में शब्द कटना
+    initial_prompt: Optional[str] = None  # 可选 Whisper 首窗提示词
     enable_fallback: bool = True  # 是否启用回退机制
     fallback_method: SpeechRecognitionMethod = SpeechRecognitionMethod.WHISPER_LOCAL  # 回退方法
 
@@ -132,6 +141,29 @@ class SpeechRecognitionError(Exception):
     """语音识别错误"""
 
     pass
+
+
+def register_cuda_dll_paths() -> list[Path]:
+    """Register pip nvidia-cublas-cu12 / nvidia-cudnn-cu12 bin dirs on Windows before CUDA load."""
+    added: list[Path] = []
+    if os.name != "nt":
+        return added
+    import sys
+
+    nvidia_root = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+    if not nvidia_root.is_dir():
+        return added
+    path_parts = os.environ.get("PATH", "").split(os.pathsep)
+    for bin_dir in sorted(nvidia_root.glob("*/bin")):
+        if bin_dir.is_dir():
+            s = str(bin_dir)
+            if hasattr(os, "add_dll_directory"):
+                os.add_dll_directory(s)
+            if s not in path_parts:
+                path_parts.insert(0, s)
+            added.append(bin_dir)
+    os.environ["PATH"] = os.pathsep.join(path_parts)
+    return added
 
 
 def resolve_local_whisper_backend(device: Optional[str] = None) -> Tuple[str, str]:

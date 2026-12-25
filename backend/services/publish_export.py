@@ -97,6 +97,9 @@ def cjk_font_family(font: Path) -> str:
     """
     stem = font.name.lower()
     families = (
+        ('notosansdevanagari', 'Noto Sans Devanagari'),
+        ('nirmala', 'Nirmala UI'),
+        ('kohinoor', 'Kohinoor Devanagari'),
         ('pingfang', 'PingFang SC'),
         # STHeiti Light/Medium.ttc install the family "Heiti SC"; "STHeiti" is only a
         # downloadable-font name, and CoreText blocks on that download in a headless render.
@@ -115,6 +118,39 @@ def cjk_font_family(font: Path) -> str:
             return family
     from backend.services.studio.packaging_render import FONT
     return FONT
+
+
+def resolve_devanagari_font() -> Optional[Path]:
+    """Return a Devanagari-capable TTF/TTC (bundled Noto Sans Devanagari first, then system)."""
+    candidates: list[Path] = []
+    try:
+        from backend.services.studio.packaging_render import FONT_DIR
+        candidates.extend([
+            FONT_DIR / "NotoSansDevanagari-Bold.ttf",
+            FONT_DIR / "NotoSansDevanagari-Regular.ttf",
+        ])
+    except Exception:  # noqa: BLE001
+        pass
+    candidates.extend([
+        Path("C:/Windows/Fonts/NirmalaB.ttf"),
+        Path("C:/Windows/Fonts/Nirmala.ttc"),
+        Path("/System/Library/Fonts/Kohinoor.ttc"),
+        Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf"),
+        Path("/usr/share/fonts/opentype/noto/NotoSansDevanagari-Bold.ttf"),
+    ])
+    for p in candidates:
+        if p.exists():
+            return p
+    return None
+
+
+def resolve_font_for_text(text: str = "") -> Optional[Path]:
+    """Choose a bundled/system font suited for the dominant script in ``text``."""
+    if text and re.search(r"[\u0900-\u097F]", text):
+        dev = resolve_devanagari_font()
+        if dev is not None:
+            return dev
+    return resolve_cjk_font()
 
 
 def resolve_cjk_font() -> Optional[Path]:
@@ -483,16 +519,20 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
         srt_file = None
         title_file = None
         frame = None
+        subtitle_sample = ""
         if req.subtitles and not studio:
             entries = _load_srt_entries(req.project_id)
             # The line budget and the font size must describe the same frame.
             frame = _caption_frame(req, spec, video)
             body = slice_srt(entries, start, start + duration, subtitle_line_limit(*frame))
             if body:
+                subtitle_sample = body
                 srt_file = tmpdir / "clip.srt"
                 srt_file.write_text(body, encoding="utf-8")
             else:
                 warnings.append("没有可用字幕，成片不烧字")
+        if re.search(r"[\u0900-\u097F]", f"{title}\n{subtitle_sample}"):
+            font = resolve_font_for_text(f"{title}\n{subtitle_sample}") or font
         if req.title_card and not studio and font:
             title_file = tmpdir / "title.txt"
             title_file.write_text(title[:40], encoding="utf-8")

@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 from backend.utils.speech_parts.types_and_audio import (
+    DEFAULT_HI_INITIAL_PROMPT,
     SIMPLIFIED_ZH_INITIAL_PROMPT,
     LanguageCode,
     SpeechRecognitionConfig,
     SpeechRecognitionError,
     _should_decode_with_ffmpeg,
     describe_whisper_failure,
+    register_cuda_dll_paths,
     resolve_local_whisper_backend,
     srt_body_has_cue_text,
     srt_has_cue_text,
@@ -91,6 +93,10 @@ def run_whisper_local_subprocess(
             "--timeout", str(int(config.timeout or 0)),
             "--error-file", str(error_file),
         ]
+        if not config.enable_vad:
+            cmd.append("--no-vad")
+        if config.initial_prompt:
+            cmd.extend(["--initial-prompt", str(config.initial_prompt)])
         try:
             proc = sr._spawn_whisper_worker(cmd, env=env, stderr_file=stderr_log)
         except TypeError:
@@ -249,6 +255,8 @@ def run_whisper_local(
         language = None if config.language == LanguageCode.AUTO else config.language.value.split("-")[0]
         models_dir = str(whisper_runtime.get_models_dir() / "hub")
         device, compute_type = resolve_local_whisper_backend()
+        if device in ("cuda", "auto"):
+            register_cuda_dll_paths()
         from backend.services.whisper_model_manager import canonical_model_name, get_model_manager
 
         manager = get_model_manager()
@@ -312,8 +320,12 @@ def run_whisper_local(
                         "vad_filter": vad_filter,
                         "word_timestamps": True,
                     }
-                    if language == "zh" and config.language != LanguageCode.CHINESE_TRADITIONAL:
+                    if config.initial_prompt:
+                        transcribe_kwargs["initial_prompt"] = config.initial_prompt
+                    elif language == "zh" and config.language != LanguageCode.CHINESE_TRADITIONAL:
                         transcribe_kwargs["initial_prompt"] = SIMPLIFIED_ZH_INITIAL_PROMPT
+                    elif language == "hi":
+                        transcribe_kwargs["initial_prompt"] = DEFAULT_HI_INITIAL_PROMPT
                     try:
                         seg_iter, info = model.transcribe(audio_input, **transcribe_kwargs)
                     except stop_errors:
@@ -391,6 +403,8 @@ def run_whisper_local(
             )
 
         def transcribe_with_vad_fallback(model):
+            if not getattr(config, "enable_vad", True):
+                return transcribe(model, vad_filter=False)
             try:
                 collected, info = transcribe(model, vad_filter=True)
             except stop_errors:
@@ -438,7 +452,13 @@ def run_whisper_local(
             with pause_clip_job_budget():
                 segments, _info = transcribe_with_vad_fallback(load_model("cpu", "int8"))
 
-        cues = [seg for seg in segments if (seg.get("text") or "").strip()]
+        from backend.utils.hindi_glossary import NON_SPEECH_ARTIFACT_RE
+
+        cues = [
+            seg
+            for seg in segments
+            if (seg.get("text") or "").strip() and not NON_SPEECH_ARTIFACT_RE.match(seg.get("text") or "")
+        ]
         if not cues:
             raise SpeechRecognitionError("Whisper 未识别出任何语音内容")
 

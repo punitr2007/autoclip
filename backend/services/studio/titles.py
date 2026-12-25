@@ -67,6 +67,11 @@ def fit_title_layout(text, style, w, h):
 
 
 def title_font(text, fallback):
+    if re.search(r"[\u0900-\u097F]", text or ""):
+        from backend.services.publish_export import resolve_devanagari_font
+        found = resolve_devanagari_font()
+        if found is not None:
+            return found
     if text.isascii():
         paths = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf',
                  'C:/Windows/Fonts/arialbd.ttf',

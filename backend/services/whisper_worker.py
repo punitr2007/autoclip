@@ -35,6 +35,8 @@ def main() -> int:
     parser.add_argument('--model', default='base')
     parser.add_argument('--language', default='auto')
     parser.add_argument('--timeout', type=int, default=0)
+    parser.add_argument('--no-vad', action='store_true')
+    parser.add_argument('--initial-prompt', default=None)
     parser.add_argument('--error-file', required=True)
     args = parser.parse_args()
 
@@ -67,6 +69,8 @@ def main() -> int:
     config = SpeechRecognitionConfig(
         language=LanguageCode(args.language),
         model=args.model,
+        enable_vad=not args.no_vad,
+        initial_prompt=args.initial_prompt,
         timeout=max(0, int(args.timeout)),
     )
     rec.config = config

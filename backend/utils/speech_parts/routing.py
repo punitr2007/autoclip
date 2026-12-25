@@ -126,6 +126,9 @@ def generate_subtitle_for_video(
     enable_timestamps: bool = True,
     enable_punctuation: bool = True,
     enable_speaker_diarization: bool = False,
+    enable_vad: bool = True,
+    initial_prompt: Optional[str] = None,
+    glossary: Optional[str] = None,
     timeout: int = 0,
     api_key: Optional[str] = None,
 ) -> Path:
@@ -235,6 +238,8 @@ def generate_subtitle_for_video(
         enable_timestamps=enable_timestamps,
         enable_punctuation=enable_punctuation,
         enable_speaker_diarization=enable_speaker_diarization,
+        enable_vad=enable_vad,
+        initial_prompt=initial_prompt,
         timeout=timeout,
     )
     if api_key:
@@ -285,6 +290,11 @@ def generate_subtitle_for_video(
                 return _run_sensevoice_local(video_path, output_path, language, timeout, reason="whisper_runtime_fallback")
         raise
     elapsed = round(sr.time.monotonic() - started, 2)
+    if glossary and result and Path(result).is_file():
+        from backend.utils.hindi_glossary import normalize_srt_file
+        from backend.utils.word_timing import sidecar_path
+
+        normalize_srt_file(Path(result), glossary, words_json_path=sidecar_path(Path(result)))
     record_asr_info(asr_provider=config.method.value, asr_model=str(config.model or ""), asr_route="local")
     llm_usage.record_asr(config.method.value, str(config.model or ""), route="local", seconds=elapsed)
     logger.info("Local ASR completed: provider=%s model=%s seconds=%.2f", config.method.value, config.model, elapsed)

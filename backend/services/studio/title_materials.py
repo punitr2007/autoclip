@@ -318,9 +318,16 @@ def frosted_layers(
     bar = max(3, round(w * (0.021 if v6 else 0.018)))
     gap = max(3, round(w * (0.018 if v6 else 0.016)))
 
+    has_devanagari = bool(re.search(r"[\u0900-\u097F]", text))
     while True:
-        font = ImageFont.truetype(str(FONTS / "NotoSansSC.ttf"), size)
-        font.set_variation_by_axes([900 if v6 else 700])
+        if has_devanagari and (FONTS / "NotoSansDevanagari-Bold.ttf").is_file():
+            font = ImageFont.truetype(str(FONTS / "NotoSansDevanagari-Bold.ttf"), size)
+        else:
+            font = ImageFont.truetype(str(FONTS / "NotoSansSC.ttf"), size)
+            try:
+                font.set_variation_by_axes([900 if v6 else 700])
+            except (OSError, ValueError, AttributeError):
+                pass
         lines = lines_for(text, font, w * (0.68 if v6 else 0.70))
         faces = [glyph_mask(line, font) for line in lines] if v6 else []
         heights = (

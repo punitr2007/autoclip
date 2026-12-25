@@ -512,6 +512,7 @@ Check the failed stage: subtitles/transcription, model connection, FFmpeg, disk 
 | :--- | :--- |
 | Install &amp; first clips | **[2-Minute Quickstart (with GIFs)](docs/QUICKSTART.en.md)** · [Installation Guide](docs/USER_INSTALLATION_GUIDE.en.md) |
 | Self-hosting &amp; agents | [Docker](docs/DOCKER.en.md) · [MCP &amp; AI Agents](docs/MCP.en.md) ([ZH](docs/CLI_AND_MCP.md) · [JA](docs/MCP.ja.md) · [KO](docs/MCP.ko.md) · [ES](docs/MCP.es.md) · [DE](docs/MCP.de.md)) · [Agent Skill](skills/autoclip/SKILL.md) (ZH) · [OpenCode](docs/OPENCODE.en.md) |
+| Hindi &amp; discourse Shorts | **[Hindi / Pravachan Pipeline Guide](docs/HINDI_DISCOURSE.md)** (`--language hi --no-vad`, Devanagari fonts, glossary &amp; Windows launcher) |
 | Models &amp; troubleshooting | [Multi-LLM Setup](docs/MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](docs/FAQ.en.md) |
 | Releases &amp; privacy | [Changelog](docs/CHANGELOG.md) · [Code Signing](docs/CODE_SIGNING.md) · [Code Signing Policy](CODE_SIGNING_POLICY.md) · [Roadmap](docs/ROADMAP.md) (ZH) · [Community Board](docs/COMMUNITY_BOARD.md) (ZH) · [Privacy](docs/PRIVACY.en.md) |
 | Research | [Pick the Moment, Not the Effect](docs/research/2026-10-what-drives-views/article-en.md) · [中文](docs/research/2026-10-what-drives-views/article-zh.md) |

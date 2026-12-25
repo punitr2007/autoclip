@@ -24,6 +24,8 @@ from backend.utils.speech_parts.routing import (  # noqa: F401
 from backend.utils.speech_parts.types_and_audio import (  # noqa: F401
     _MAX_FFMPEG_PCM_BYTES,
     _SRT_TIMESTAMP,
+    DEFAULT_HI_INITIAL_PROMPT,
+    HINDI_DISCOURSE_INITIAL_PROMPT,
     SIMPLIFIED_ZH_INITIAL_PROMPT,
     LanguageCode,
     SpeechRecognitionConfig,
@@ -34,6 +36,7 @@ from backend.utils.speech_parts.types_and_audio import (  # noqa: F401
     describe_whisper_failure,
     extract_audio_from_video,
     format_srt_timestamp,
+    register_cuda_dll_paths,
     resolve_local_whisper_backend,
     segments_to_srt,
     srt_body_has_cue_text,

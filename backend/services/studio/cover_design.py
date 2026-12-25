@@ -20,6 +20,12 @@ SIZES = cover_sizes()
 # The bundled Noto Sans SC lacks Hangul, Kana, and Latin Extended-A/B glyphs (e.g. Lithuanian/Polish).
 # Titles in those scripts fall back to the first system face that can draw every visible character.
 FALLBACK_FONTS = (
+    str(Path(__file__).resolve().parents[2] / 'assets' / 'fonts' / 'NotoSansDevanagari-Bold.ttf'),
+    'C:/Windows/Fonts/NirmalaB.ttf',
+    'C:/Windows/Fonts/Nirmala.ttc',
+    '/System/Library/Fonts/Kohinoor.ttc',
+    '/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf',
+    '/usr/share/fonts/opentype/noto/NotoSansDevanagari-Bold.ttf',
     'C:/Windows/Fonts/NotoSansKR-VF.ttf',
     'C:/Windows/Fonts/malgunbd.ttf',
     'C:/Windows/Fonts/malgun.ttf',

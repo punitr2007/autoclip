@@ -40,6 +40,10 @@ def _check_canvas(w: int, h: int, style: str | None = None) -> None:
 
 
 def font_for(text: str, size: int, italic: bool = False):
+    if re.search(r"[\u0900-\u097F]", text or ""):
+        devanagari_font = FONTS / "NotoSansDevanagari-Bold.ttf"
+        if devanagari_font.is_file():
+            return ImageFont.truetype(str(devanagari_font), size)
     latin = all(ord(c) < 0x250 for c in text)
     name = (
         ("BarlowCondensed-BlackItalic.ttf" if italic else "BarlowCondensed-Black.ttf")
@@ -48,15 +52,23 @@ def font_for(text: str, size: int, italic: bool = False):
     )
     font = ImageFont.truetype(str(FONTS / name), size)
     if not latin:
-        font.set_variation_by_axes([900])
+        try:
+            font.set_variation_by_axes([900])
+        except (OSError, ValueError, AttributeError):
+            pass
     return font
 
 
 def _anton_or_cjk_font(text: str, size: int, weight: int = 900):
+    if re.search(r"[\u0900-\u097F]", text or ""):
+        return font_for(text, size)
     if all(ord(c) < 0x250 for c in text):
         return ImageFont.truetype(str(FONTS / "Anton-Regular.ttf"), size)
     font = font_for(text, size)
-    font.set_variation_by_axes([weight])
+    try:
+        font.set_variation_by_axes([weight])
+    except (OSError, ValueError, AttributeError):
+        pass
     return font
 
 

@@ -123,7 +123,11 @@ def _word_before(text: str, index: int) -> str:
 
 
 def _nonspacing_mark(ch: str) -> bool:
-    return category(ch) in ('Mn', 'Me')
+    # Keep non-spacing marks, enclosing marks, and Indic spacing vowel signs/virama bound to their base cluster.
+    cat = category(ch)
+    if cat in ('Mn', 'Me'):
+        return True
+    return cat == 'Mc' and '\u0900' <= ch <= '\u097f'
 
 
 def width(text: str) -> float:
@@ -171,8 +175,8 @@ def _cut(text: str, limit: float) -> int:
         if acc > limit:
             break
         nxt = text[i + 1]
-        # A kana and its combining voicing mark both match CJK, but form one unit.
-        if _nonspacing_mark(nxt) or nxt in NO_LINE_START or nxt in _KANA_NO_LINE_START or ch in NO_LINE_END:
+        # Never split inside a combining mark / Devanagari cluster or right after virama (्).
+        if _nonspacing_mark(nxt) or ch == '\u094d' or nxt in NO_LINE_START or nxt in _KANA_NO_LINE_START or ch in NO_LINE_END:
             continue
         if ch == ' ':
             rank = 5 if _word_before(text, i) in _FUNCTION else 0

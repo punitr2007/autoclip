@@ -478,6 +478,7 @@ AutoClip की इंजीनियरिंग, CI सुरक्षा, ड
 | :--- | :--- |
 | इंस्टॉलेशन और पहले क्लिप्स | [इंस्टॉलेशन गाइड](../USER_INSTALLATION_GUIDE.en.md) |
 | सेल्फ़-होस्टिंग और एजेंट्स | [Docker](../DOCKER.en.md) · [MCP और AI एजेंट्स](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [एजेंट स्किल](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
+| हिंदी और प्रवचन Shorts | **[हिंदी / प्रवचन पाइपलाइन गाइड](../HINDI_DISCOURSE.md)** (`--language hi --no-vad`, देवनागरी फ़ॉन्ट, शब्दावली व Windows लॉन्चर) |
 | मॉडल और समस्या निवारण | [मल्टी-LLM सेटअप](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](../FAQ.en.md) |
 | रिलीज़ और गोपनीयता | [चेंजलॉग](../CHANGELOG.md) · [कोड साइनिंग](../CODE_SIGNING.md) · [रोडमैप](../ROADMAP.md) (ZH) · [कम्युनिटी बोर्ड](../COMMUNITY_BOARD.md) (ZH) · [गोपनीयता](../PRIVACY.en.md) |
 | शोध | [प्रभाव नहीं, पल चुनें](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |

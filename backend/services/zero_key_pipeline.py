@@ -25,7 +25,7 @@ from backend.services.platform_strategy import platform_strategy
 
 logger = failure_logger(__name__)
 
-ALLOWED_VIDEO_SUFFIXES = frozenset({".mp4", ".mov", ".mkv", ".webm", ".avi"})
+ALLOWED_VIDEO_SUFFIXES = frozenset({".mp4", ".mov", ".mkv", ".webm", ".avi", ".mpg", ".mpeg", ".m4v"})
 ALLOWED_URL_DOMAINS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv")
 
 
@@ -144,24 +144,47 @@ def _validate_source(source: str, srt_path: Optional[str]) -> tuple[Optional[str
     return url, video, subtitle
 
 
-def _run_local_transcription(video_path: Path, output_srt: Path) -> Optional[str]:
+def _run_local_transcription(
+    video_path: Path,
+    output_srt: Path,
+    *,
+    language: str = "auto",
+    whisper_model: Optional[str] = None,
+    enable_vad: bool = True,
+    initial_prompt: Optional[str] = None,
+    glossary: Optional[str] = None,
+) -> Optional[str]:
     """Run local ASR (SenseVoice or Whisper) with zero cloud/LLM calls. Returns engine name or None."""
+    skip_sensevoice = (language not in ("auto", "zh", "en", "ja", "ko", "yue")) or (not enable_vad) or bool(glossary) or bool(initial_prompt) or bool(whisper_model)
+    if not skip_sensevoice:
+        try:
+            from backend.services import sensevoice_runtime
+
+            sv = sensevoice_runtime.status()
+            if sv.get("status") == "ready":
+                srt_text = sensevoice_runtime.transcribe_to_srt(str(video_path))
+                if srt_text and srt_text.strip():
+                    output_srt.write_text(srt_text, encoding="utf-8")
+                    return "sensevoice_local"
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("SenseVoice local transcription skipped: %s", type(exc).__name__)
+
     try:
-        from backend.services import sensevoice_runtime
+        from backend.utils.speech_recognizer import HINDI_DISCOURSE_INITIAL_PROMPT, generate_subtitle_for_video
 
-        sv = sensevoice_runtime.status()
-        if sv.get("status") == "ready":
-            srt_text = sensevoice_runtime.transcribe_to_srt(str(video_path))
-            if srt_text and srt_text.strip():
-                output_srt.write_text(srt_text, encoding="utf-8")
-                return "sensevoice_local"
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("SenseVoice local transcription skipped: %s", type(exc).__name__)
-
-    try:
-        from backend.utils.speech_recognizer import generate_subtitle_for_video
-
-        generated = generate_subtitle_for_video(video_path, output_path=output_srt, method="auto")
+        prompt = initial_prompt
+        if not prompt and language == "hi" and glossary == "hindi_discourse":
+            prompt = HINDI_DISCOURSE_INITIAL_PROMPT
+        generated = generate_subtitle_for_video(
+            video_path,
+            output_path=output_srt,
+            method="whisper_local" if skip_sensevoice else "auto",
+            language=language,
+            model=whisper_model,
+            enable_vad=enable_vad,
+            initial_prompt=prompt,
+            glossary=glossary,
+        )
         if generated and Path(generated).is_file() and Path(generated).stat().st_size > 0:
             if Path(generated).resolve() != output_srt.resolve():
                 shutil.copy2(generated, output_srt)
@@ -244,6 +267,11 @@ def prepare_media(
     transcribe: bool = True,
     extract_keyframes: bool = False,
     max_preview_cues: int = 120,
+    language: str = "auto",
+    whisper_model: Optional[str] = None,
+    enable_vad: bool = True,
+    initial_prompt: Optional[str] = None,
+    glossary: Optional[str] = None,
 ) -> dict[str, Any]:
     """Step 1 (Zero LLM calls): Ingest video, probe metadata, extract/generate local SRT."""
     from backend.core.database import SessionLocal, create_tables
@@ -301,7 +329,20 @@ def prepare_media(
     srt_file = raw_dir / "input.srt"
     transcription_engine: Optional[str] = "provided" if srt_file.is_file() else None
     if not srt_file.is_file() and transcribe:
-        transcription_engine = _run_local_transcription(video_file, srt_file)
+        transcription_engine = _run_local_transcription(
+            video_file,
+            srt_file,
+            language=language,
+            whisper_model=whisper_model,
+            enable_vad=enable_vad,
+            initial_prompt=initial_prompt,
+            glossary=glossary,
+        )
+    elif srt_file.is_file() and glossary:
+        from backend.utils.hindi_glossary import normalize_srt_file
+        from backend.utils.word_timing import sidecar_path
+
+        normalize_srt_file(srt_file, glossary, words_json_path=sidecar_path(srt_file))
 
     cues = parse_srt_cues(srt_file) if srt_file.is_file() else []
     keyframes = (

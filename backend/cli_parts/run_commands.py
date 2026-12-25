@@ -75,6 +75,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
                 browser=args.browser,
                 transcribe=not args.no_transcribe,
                 extract_keyframes=args.keyframes,
+                language=getattr(args, "language", "auto") or "auto",
+                whisper_model=getattr(args, "whisper_model", None),
+                enable_vad=not bool(getattr(args, "no_vad", False)),
+                initial_prompt=getattr(args, "initial_prompt", None),
+                glossary=getattr(args, "glossary", None),
             )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
@@ -118,6 +123,95 @@ def cmd_render(args: argparse.Namespace) -> int:
     except Exception as error:  # noqa: BLE001
         print(json.dumps({"ok": False, "error_code": "failed", "error": str(error)}, ensure_ascii=False))
         return 1
+
+
+def cmd_pravachan(args: argparse.Namespace) -> int:
+    from backend.services import pravachan_pipeline as pv
+
+    work_dir = Path(args.work_dir).expanduser().resolve() if args.work_dir else None
+    try:
+        if args.action == "prepare-audio":
+            if not args.source_dir or not work_dir:
+                raise ValueError("--source-dir and --work-dir are required for prepare-audio")
+            res = pv.prepare_audio_dir(Path(args.source_dir).expanduser().resolve(), work_dir)
+            print(json.dumps({"ok": True, "action": "prepare-audio", "files": res}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.action == "transcribe":
+            if not work_dir:
+                raise ValueError("--work-dir is required for transcribe")
+            wav_dir = work_dir / "audio_wav"
+            tx_dir = work_dir / "transcripts"
+            outputs = []
+            for wav in sorted(wav_dir.glob("*.wav")):
+                out_srt = pv.transcribe_wav(
+                    wav,
+                    tx_dir,
+                    wav.stem,
+                    model_name=args.whisper_model,
+                    device=args.device,
+                    compute_type=args.compute_type,
+                    glossary_name=None if args.glossary == "none" else args.glossary,
+                )
+                outputs.append(str(out_srt))
+            print(json.dumps({"ok": True, "action": "transcribe", "srts": outputs}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.action == "cut":
+            if not args.plan or not args.source_dir:
+                raise ValueError("--plan and --source-dir are required for cut")
+            plan = json.loads(Path(args.plan).expanduser().resolve().read_text(encoding="utf-8"))
+            src_video = Path(args.source_dir).expanduser().resolve() / plan["source_video"]
+            out_dir = Path(args.out_dir).expanduser().resolve() if args.out_dir else (work_dir / "raw_cuts" if work_dir else Path("raw_cuts"))
+            cut_paths = [
+                str(pv.cut_clip_lossless(src_video, float(c["start_sec"]), float(c["end_sec"]), out_dir / f"{c['id']}.mp4"))
+                for c in plan["clips"]
+            ]
+            print(json.dumps({"ok": True, "action": "cut", "cuts": cut_paths}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.action == "upscale":
+            if not args.plan or not args.realesrgan_exe:
+                raise ValueError("--plan and --realesrgan-exe are required for upscale")
+            plan = json.loads(Path(args.plan).expanduser().resolve().read_text(encoding="utf-8"))
+            cuts_dir = Path(args.cuts_dir).expanduser().resolve() if args.cuts_dir else (work_dir / "raw_cuts" if work_dir else Path("raw_cuts"))
+            out_dir = Path(args.out_dir).expanduser().resolve() if args.out_dir else (work_dir / "raw_cuts_upscaled" if work_dir else Path("raw_cuts_upscaled"))
+            exe = Path(args.realesrgan_exe).expanduser().resolve()
+            ups = [
+                str(pv.upscale_clip_realesrgan(exe, cuts_dir / f"{c['id']}.mp4", out_dir / f"{c['id']}.mp4"))
+                for c in plan["clips"]
+            ]
+            print(json.dumps({"ok": True, "action": "upscale", "upscaled": ups}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.action == "render":
+            if not args.plan or not args.srt:
+                raise ValueError("--plan and --srt are required for render")
+            plan = json.loads(Path(args.plan).expanduser().resolve().read_text(encoding="utf-8"))
+            srt_p = Path(args.srt).expanduser().resolve()
+            words_p = Path(args.words_json).expanduser().resolve() if args.words_json else None
+            cuts_dir = Path(args.cuts_dir).expanduser().resolve() if args.cuts_dir else (work_dir / "raw_cuts" if work_dir else Path("raw_cuts"))
+            up_dir = Path(args.upscaled_dir).expanduser().resolve() if args.upscaled_dir else (work_dir / "raw_cuts_upscaled" if work_dir else None)
+            out_dir = Path(args.out_dir).expanduser().resolve() if args.out_dir else (work_dir / "portrait_clips" if work_dir else Path("portrait_clips"))
+            rendered = []
+            for c in plan["clips"]:
+                cid = c["id"]
+                st, en = float(c["start_sec"]), float(c["end_sec"])
+                up_src = (up_dir / f"{cid}.mp4") if up_dir else None
+                src = up_src if (up_src and up_src.is_file() and up_src.stat().st_size > 10_000) else (cuts_dir / f"{cid}.mp4")
+                cues = pv.rebase_word_chunks(words_p, st, en) if (words_p and words_p.is_file()) else pv.rebase_srt_cues(srt_p, st, en)
+                rendered.append(
+                    pv.render_portrait_short(
+                        src, cues, c.get("hook_hi", ""), en - st, out_dir, cid,
+                        is_upscaled=(src == up_src), render_clean=not args.no_clean, use_hook_name=not args.legacy_filenames,
+                    )
+                )
+            print(json.dumps({"ok": True, "action": "render", "rendered": rendered}, ensure_ascii=False, indent=2))
+            return 0
+    except (ValueError, FileNotFoundError, json.JSONDecodeError) as error:
+        print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
+        return 2
+    return 1
 
 
 def cmd_outputs(args: argparse.Namespace) -> int:

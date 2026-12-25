@@ -23,6 +23,7 @@ from backend.services.publish_export import (
     _load_srt_entries,
     _probe,
     resolve_cjk_font,
+    resolve_font_for_text,
     slice_srt,
     subtitle_line_limit,
 )
@@ -130,7 +131,10 @@ def render_draft(
     hook = '' if packaged else draft.hook
     if draft.language != 'source' and (hook or entries) and _needs_translation(draft.language, hook, entries):
         hook = _translate_hook_and_cues(draft.language, hook, entries, warnings)
-    font = resolve_cjk_font()
+    font_sample = hook or ""
+    if not font_sample and entries:
+        font_sample = " ".join(str(e.get("text") or "") for e in entries[:5])
+    font = resolve_font_for_text(font_sample) if font_sample else resolve_cjk_font()
     if hook and draft.title_style not in title_art.STYLES and not font:
         raise UserFacingError('缺少中文字体，无法烧录开头文字，请安装 Noto Sans CJK')
     if draft.subtitles and not entries and not packaged:
